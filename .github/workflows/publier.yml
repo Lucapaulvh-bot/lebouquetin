@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
 permissions:
   contents: read
   pages: write
@@ -24,6 +26,19 @@ jobs:
           unzip -q Le-Bouquetin-site.zip -d site
           cp CNAME site/CNAME
           touch site/.nojekyll
+      - name: Calendrier iCal (Booking, Abritel, Amivac)
+        continue-on-error: true
+        run: |
+          node - <<'JS'
+          const fs=require("fs");
+          const B="https://firestore.googleapis.com/v1/projects/lebouquetin-b2aef/databases/(default)/documents/days?pageSize=300";
+          (async()=>{let days={},t="";do{const r=await fetch(B+(t?"&pageToken="+t:""));const j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j));(j.documents||[]).forEach(d=>{const id=d.name.split("/").pop(),f=d.fields||{};if((f.booked&&f.booked.stringValue)||(f.blocked&&f.blocked.booleanValue))days[id]=1});t=j.nextPageToken||""}while(t);
+          const add=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)},cut=add(new Date().toISOString().slice(0,10),-30);
+          const L=Object.keys(days).filter(d=>d>=cut).sort(),ev=[];for(const d of L){const e=ev[ev.length-1];if(e&&add(e[1],1)===d)e[1]=d;else ev.push([d,d])}
+          const st=new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z",f=d=>d.replace(/-/g,"");
+          const out=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Le Bouquetin//FR","CALSCALE:GREGORIAN","X-WR-CALNAME:Le Bouquetin",...ev.flatMap(([a,b])=>["BEGIN:VEVENT","UID:"+f(a)+"-"+f(b)+"@lebouquetin-saintfrancois.com","DTSTAMP:"+st,"DTSTART;VALUE=DATE:"+f(a),"DTEND;VALUE=DATE:"+f(add(b,1)),"SUMMARY:Indisponible","END:VEVENT"]),"END:VCALENDAR"].join("\r\n")+"\r\n";
+          fs.writeFileSync("site/calendrier.ics",out);console.log(ev.length+" periodes")})().catch(e=>{console.error(e);process.exit(1)});
+          JS
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
