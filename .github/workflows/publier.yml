@@ -26,6 +26,23 @@ jobs:
           unzip -q Le-Bouquetin-site.zip -d site
           cp CNAME site/CNAME
           touch site/.nojekyll
+      - name: Donnees du site (affichage immediat)
+        continue-on-error: true
+        run: |
+          node - <<'JS'
+          const fs=require("fs"),crypto=require("crypto");
+          const B=process.env.BQ_API||"https://firestore.googleapis.com/v1/projects/lebouquetin-b2aef/databases/(default)/documents/";
+          const val=f=>{const k=Object.keys(f)[0],x=f[k];return k==="integerValue"||k==="doubleValue"?+x:k==="mapValue"?obj(x.fields):k==="arrayValue"?(x.values||[]).map(val):k==="nullValue"?null:x};
+          const obj=F=>Object.fromEntries(Object.entries(F||{}).map(([a,b])=>[a,val(b)]));
+          const get=async c=>{const m={};let t="";do{const r=await fetch(B+c+"?pageSize=100"+(t?"&pageToken="+encodeURIComponent(t):""));const j=await r.json();if(!r.ok)throw new Error(c+" "+r.status);(j.documents||[]).forEach(d=>m[d.name.split("/").pop()]=obj(d.fields));t=j.nextPageToken||""}while(t);return m};
+          const img=v=>{if(typeof v==="string"){const m=/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(v);if(!m)return v;const b=Buffer.from(m[2],"base64"),n="/img/db/"+crypto.createHash("sha1").update(b).digest("hex").slice(0,16)+"."+m[1].replace("jpeg","jpg");fs.mkdirSync("site/img/db",{recursive:true});fs.writeFileSync("site"+n,b);return n}if(Array.isArray(v))return v.map(img);if(v&&typeof v==="object")return Object.fromEntries(Object.entries(v).map(([a,b])=>[a,img(b)]));return v};
+          (async()=>{const gen=Date.now(),o={};for(const c of["config","periods","days","works","places","pistes","photos","reviews"])o[c]=await get(c);
+          if(!o.config.main||!Object.keys(o.days).length)throw new Error("base vide");
+          for(const d of Object.values(o.days))if(d.booked)d.booked="x";
+          for(const k in o.reviews){if(!o.reviews[k].published)delete o.reviews[k];else delete o.reviews[k].token}
+          const s="window.BQ_STATIC="+JSON.stringify(Object.assign({gen},img(o))).replace(/</g,"\\u003c")+";\n";fs.writeFileSync("site/data.js",s);
+          console.log(Object.keys(o).map(c=>c+" "+Object.keys(o[c]).length).join(", ")+", "+Math.round(s.length/1024)+" Ko")})().catch(e=>{console.error(e);process.exit(1)});
+          JS
       - name: Calendrier iCal (Booking, Abritel, Amivac)
         continue-on-error: true
         run: |
