@@ -43,6 +43,19 @@ jobs:
           const s="window.BQ_STATIC="+JSON.stringify(Object.assign({gen},img(o))).replace(/</g,"\\u003c")+";\n";fs.writeFileSync("site/data.js",s);
           console.log(Object.keys(o).map(c=>c+" "+Object.keys(o[c]).length).join(", ")+", "+Math.round(s.length/1024)+" Ko")})().catch(e=>{console.error(e);process.exit(1)});
           JS
+      - name: Comparaison avec les appartements semblables
+        continue-on-error: true
+        run: |
+          node - <<'JS'
+          const fs=require("fs"),F="site/comparaison.json",A=process.env.CMP_ANCIEN||"https://lebouquetin-saintfrancois.com/comparaison.json";
+          const wait=n=>new Promise(r=>setTimeout(r,n)),J=new Date().toISOString().slice(0,10);
+          const lire=async(u,o)=>{for(let i=0;;i++){try{const r=await fetch(u,Object.assign({signal:AbortSignal.timeout(20000)},o));if(r.status===404)return null;if(!r.ok)throw new Error(r.status);return await r.text()}catch(e){if(i>1)throw e;await wait(3000)}}};
+          const grille=h=>{const i=h.indexOf('id="rates"');if(i<0)throw new Error("grille absente");const G={};for(const li of h.slice(i,h.indexOf("</ul>",i)).split("<li").slice(1)){const m=/data-lib-default="(\d\d)\/(\d\d) - (\d\d)\/(\d\d)\/(\d{4})/.exec(li);if(!m)continue;const a=(m[2]>m[4]?m[5]-1:m[5])+"-"+m[2]+"-"+m[1];if(/rate-not-available/.test(li)){G[a]=0;continue}const q=/float-right bold">([^<]*)</.exec(li),p=q?+q[1].replace(/&[^;]+;/g,"").replace(/[^\d,]/g,"").replace(",","."):0;if(p>100&&p<9000)G[a]=Math.round(p)}if(Object.keys(G).length<4)throw new Error("grille vide");return G};
+          (async()=>{const N=JSON.parse(fs.readFileSync(F,"utf8")),t=await lire(A+"?t="+Date.now()),O=t?JSON.parse(t):{L:[]};
+          for(const v of N.L){const o=(O.L||[]).find(x=>x.id===v.id);if(o&&(v.auto||o.maj>v.maj)){for(const a in o.w){const c=v.w[a],d=o.w[a];if(!c||o.maj>=v.maj)v.w[a]=d;else if(c.r&&!c.p&&d.p)Object.assign(c,{p:d.p,d:d.d})}if(o.maj>v.maj)v.maj=o.maj}
+          if(!v.auto)continue;try{const G=grille(await lire(v.u,{headers:{"user-agent":"LeBouquetin/1.0 (+https://lebouquetin-saintfrancois.com)"}})||"");for(const a in G){const c=v.w[a]||{};v.w[a]=G[a]?{p:G[a],d:J}:Object.assign({},c,{r:1},c.r?{}:{q:J})}v.maj=new Date().toISOString();console.log(v.id,Object.keys(G).length+" semaines")}catch(e){console.log(v.id,"non lu :",e.message)}await wait(1500)}
+          fs.writeFileSync(F,JSON.stringify(N))})().catch(e=>{console.error(e);process.exit(1)});
+          JS
       - name: Calendrier iCal (Booking, Abritel, Amivac)
         continue-on-error: true
         run: |
