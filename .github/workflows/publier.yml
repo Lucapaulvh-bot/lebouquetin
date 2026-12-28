@@ -23,7 +23,7 @@ jobs:
       - name: Decompresser le site
         run: |
           mkdir site
-          unzip -q Le-Bouquetin-site.zip -d site
+          for z in Le-Bouquetin-*.zip; do unzip -qo "$z" -d site; done
           cp CNAME site/CNAME
           touch site/.nojekyll
       - name: Donnees du site (affichage immediat)
